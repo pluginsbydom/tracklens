@@ -20,7 +20,7 @@ OutputBaseFilename=TrackLens-test-setup
 #else
 AppId={{2E9D4C71-85AB-4F36-A1D7-60B7C4E9F802}
 PrivilegesRequired=admin
-OutputBaseFilename=TrackLens-{#AppVersion}-Setup
+OutputBaseFilename=TrackLens-Setup
 #endif
 AppName=TrackLens
 AppVersion={#AppVersion}

@@ -4,9 +4,9 @@ TrackLens is a free Windows VST® plugin (VST3) and standalone app that analyzes
 
 ## Install
 
-Download `TrackLens-<version>-Setup.exe` from [Releases](https://github.com/pluginsbydom/tracklens/releases) and run it, then rescan plugins in your DAW. Requires 64-bit Windows 10 or 11.
+**[Download the TrackLens installer](https://github.com/pluginsbydom/tracklens/releases/latest/download/TrackLens-Setup.exe)** and run it, then rescan plugins in your DAW. Requires 64-bit Windows 10 or 11.
 
-The installer is not code-signed, so Windows may warn about an unknown publisher. Check the download against the SHA256 listed with the release.
+The installer is not code-signed, so Windows may warn about an unknown publisher. Older versions and SHA256 checksums are on the [Releases](https://github.com/pluginsbydom/tracklens/releases) page.
 
 ## Workflow
 
@@ -45,6 +45,14 @@ Needs [Inno Setup 6](https://jrsoftware.org/isinfo.php) (`winget install JRSoftw
 ```
 
 The result is in `installer/build/out`.
+
+## Release a version
+
+Every push is built and tested, but nothing is released until someone starts it:
+
+1. Raise the version in `CMakeLists.txt` and push it to `master`.
+2. Run the **Release** workflow from the Actions tab, or `gh workflow run release.yml`. It builds the installer into a draft release.
+3. Try that installer in a DAW, then publish the draft.
 
 ## Test
 

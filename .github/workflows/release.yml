@@ -1,0 +1,86 @@
+# Runs only when someone starts it: the Actions tab, or `gh workflow run release.yml`.
+# Makes a draft that only maintainers can see. Publishing it is a separate, manual step.
+name: Release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/master'
+    runs-on: windows-2022
+    timeout-minutes: 60
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      # python.org no longer builds Windows installers for 3.11, so a newer patched one comes from uv.
+      - name: Set up the worker
+        run: |
+          uv venv --seed --managed-python --python 3.11 .venv
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          ./scripts/bootstrap-worker.ps1
+      - name: Read the version
+        id: version
+        run: |
+          if ((Get-Content CMakeLists.txt -Raw) -notmatch 'project\(TrackLens VERSION (\d+\.\d+\.\d+)') { throw 'No version in CMakeLists.txt.' }
+          "version=$($Matches[1])" >> $env:GITHUB_OUTPUT
+      - name: Check the version is new
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tags = gh api "repos/$env:GITHUB_REPOSITORY/git/matching-refs/tags/v${{ steps.version.outputs.version }}" --jq '.[].ref'
+          if ($LASTEXITCODE -ne 0) { throw 'Could not read the tags.' }
+          if (@($tags) -contains 'refs/tags/v${{ steps.version.outputs.version }}') { throw 'This version is already released. Raise it in CMakeLists.txt.' }
+      - name: Check the libraries for known vulnerabilities
+        run: uvx pip-audit==2.10.1 --requirement worker/requirements.lock.txt --no-deps --disable-pip
+      - name: Install Inno Setup
+        run: |
+          if (-not (Test-Path 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe')) { choco install innosetup --version 6.7.3 --yes --no-progress }
+      - name: Build the installer
+        run: ./scripts/build-installer.ps1
+      - name: Test
+        run: ./scripts/test.ps1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installer
+          path: installer/build/out/TrackLens-Setup.exe
+          if-no-files-found: error
+          retention-days: 7
+
+  draft:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: installer
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          sha256sum TrackLens-Setup.exe > TrackLens-Setup.exe.sha256
+          cat > notes.md <<NOTES
+          Download **TrackLens-Setup.exe** below and run it, then rescan plugins in your DAW. 64-bit Windows 10 or 11.
+
+          Windows may warn about an unknown publisher, because the installer is not code-signed.
+
+          SHA256: \`$(cut -d' ' -f1 TrackLens-Setup.exe.sha256)\`
+          NOTES
+          gh release create "v$VERSION" TrackLens-Setup.exe TrackLens-Setup.exe.sha256 --repo "$GITHUB_REPOSITORY" \
+            --draft --target "$GITHUB_SHA" --title "TrackLens $VERSION" --notes-file notes.md --generate-notes

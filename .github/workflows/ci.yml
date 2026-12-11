@@ -1,0 +1,38 @@
+# Builds and tests. Never publishes anything.
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    # Visual Studio 2022; newer images have moved on.
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      # python.org no longer builds Windows installers for 3.11, so a newer patched one comes from uv.
+      - name: Set up the worker
+        run: |
+          uv venv --seed --managed-python --python 3.11 .venv
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          ./scripts/bootstrap-worker.ps1
+      - name: Build
+        run: ./scripts/build.ps1
+      - name: Test
+        run: ./scripts/test.ps1

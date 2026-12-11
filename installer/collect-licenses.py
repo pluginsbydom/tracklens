@@ -56,6 +56,9 @@ def main() -> int:
             copy(p, OUT / "JUCE" / "_".join(p.relative_to(juce / "modules").parts))
     copy(REPO / "installer" / "AGPL-3.0.txt", OUT / "AGPL-3.0.txt")
     copy(REPO / "LICENSE", OUT / "LICENSE.txt")
+    for p in (REPO / "assets").rglob("*"):
+        if p.is_file() and (LICENSE_NAME.match(p.name) or p.name.upper() == "OFL.TXT"):
+            copy(p, OUT / "assets" / "_".join(p.relative_to(REPO / "assets").parts))
 
     if missing:
         print("No license text found for: " + ", ".join(missing), file=sys.stderr)
