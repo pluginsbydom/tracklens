@@ -1,0 +1,23 @@
+TrackLens by Plugins by Dom
+===========================
+
+TrackLens is free. Its own source code is under the MIT license.
+
+The plugin and app in this installer are built with JUCE, used under the GNU
+Affero General Public License version 3 (AGPLv3). As built programs, they are
+therefore distributed under the AGPLv3. The complete source, including the
+build scripts, is at:
+
+    https://github.com/pluginsbydom/tracklens
+
+JUCE 9.0.2 source: https://github.com/juce-framework/JUCE/tree/9.0.2
+
+The separate worker program contains Python and open source libraries under
+their own licenses. libsndfile and soxr are under the LGPL: you may replace
+them, using the source and build scripts above.
+
+Every license text is installed in the "licenses" folder.
+
+VST is a registered trademark of Steinberg Media Technologies GmbH.
+
+There is no warranty.

@@ -1,6 +1,12 @@
 # TrackLens
 
-TrackLens is a separate Windows VST3 and standalone application that analyzes a local WAV, FLAC, or MP3 file for its dominant BPM, global major/minor scale, and beat-aligned chord progression. Analysis runs in a local Python worker and never blocks the DAW audio thread.
+TrackLens is a free Windows VST® plugin (VST3) and standalone app that analyzes a local WAV, FLAC, or MP3 file for its dominant BPM, global major/minor scale, and beat-aligned chord progression. Analysis runs in a local Python worker and never blocks the DAW audio thread.
+
+## Install
+
+Download `TrackLens-<version>-Setup.exe` from [Releases](https://github.com/pluginsbydom/tracklens/releases) and run it, then rescan plugins in your DAW. Requires 64-bit Windows 10 or 11.
+
+The installer is not code-signed, so Windows may warn about an unknown publisher. Check the download against the SHA256 listed with the release.
 
 ## Workflow
 
@@ -28,6 +34,18 @@ From this repository folder (`tracklens`) in PowerShell:
 
 Artifacts are written under `build-ninja/TrackLens_artefacts/Release`.
 
+A normal build only runs an installed worker. To run the worker script from this checkout instead, use `./scripts/build.ps1 -DevWorker`. Never share that build.
+
+## Build the installer
+
+Needs [Inno Setup 6](https://jrsoftware.org/isinfo.php) (`winget install JRSoftware.InnoSetup`) and a worker environment made by `bootstrap-worker.ps1`:
+
+```powershell
+./scripts/build-installer.ps1
+```
+
+The result is in `installer/build/out`.
+
 ## Test
 
 ```powershell
@@ -53,4 +71,10 @@ The per-user VST3 is installed below `%LOCALAPPDATA%\Programs\Common\VST3`, the 
 
 The worker accepts one newline-delimited request containing `jobId`, `inputPath`, `outputDir`, optional `force`, and optional `analysisMode` (`full` or `mainChords`). It emits `progress`, `complete`, or `error` events. Complete results point to a versioned JSON manifest containing source metadata, tempo, beats, scale, and chord segments. Main-chord mode also writes `mainChords` with its kind (`repeated`, `dominant`, or `unavailable`), chord positions, source occurrence ranges, and a heuristic confidence score. Older manifests without this optional summary remain readable.
 
-TrackLens uses librosa 0.11 with a transparent chroma/template decoder. It does not include pretrained research chord models. Review JUCE and dependency licenses before distributing binaries.
+TrackLens uses librosa 0.11 with a transparent chroma/template decoder. It does not include pretrained research chord models.
+
+## License
+
+TrackLens's source code is under the [MIT license](LICENSE). It builds with JUCE under the AGPLv3, so the built plugin, app and installer are distributed under the [AGPLv3](installer/AGPL-3.0.txt). If you want to ship a closed-source build, you need your own [JUCE license](https://juce.com/get-juce/).
+
+The installer includes every third-party license. VST is a registered trademark of Steinberg Media Technologies GmbH.

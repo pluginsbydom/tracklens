@@ -1,11 +1,33 @@
 #include <JuceHeader.h>
 #include <iostream>
 #define REQUIRE(condition) do { if (!(condition)) { std::cerr << "Check failed at line " << __LINE__ << std::endl; return 1; } } while (false)
+#include "../src/SafePaths.h"
 #include "../src/AnalysisTypes.h"
 #include "../src/MidiExporter.h"
 
+int testSafePaths()
+{
+    using namespace tracklens;
+    const juce::File root ("C:\\cache");
+    for (const auto* path : { "\\\\server\\share\\analysis.json", "//server/share/analysis.json", "\\/server\\share\\analysis.json",
+                              " \\\\server\\share\\analysis.json", "\\\\?\\UNC\\server\\share\\analysis.json", "analysis.json", "" })
+    {
+        REQUIRE (localFileFromProject (path) == juce::File());
+        REQUIRE (cachedManifestFromProject (path, root) == juce::File());
+    }
+    REQUIRE (localFileFromProject ("D:\\Music\\song.wav") == juce::File ("D:\\Music\\song.wav"));
+    REQUIRE (cachedManifestFromProject ("C:\\cache\\abc\\analysis.json", root) == juce::File ("C:\\cache\\abc\\analysis.json"));
+    REQUIRE (cachedManifestFromProject ("C:\\cache\\..\\other\\analysis.json", root) == juce::File());
+    REQUIRE (cachedManifestFromProject ("C:\\other\\analysis.json", root) == juce::File());
+    REQUIRE (cachedManifestFromProject ("C:\\cache\\abc\\other.json", root) == juce::File());
+    return 0;
+}
+
 int main()
 {
+    if (testSafePaths() != 0)
+        return 1;
+
     using namespace tracklens;
     REQUIRE (qualityFromString ("major") == ChordQuality::major);
     REQUIRE (qualityFromString ("minor") == ChordQuality::minor);

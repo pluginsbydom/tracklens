@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include "SafePaths.h"
 #include "MidiExporter.h"
 
 TrackLensAudioProcessor::TrackLensAudioProcessor()
@@ -259,13 +260,14 @@ void TrackLensAudioProcessor::setStateInformation (const void* data, const int s
     if (xml == nullptr || ! xml->hasTagName ("TrackLensState"))
         return;
     const auto state = juce::ValueTree::fromXml (*xml);
-    const auto source = juce::File (state.getProperty ("source").toString());
-    const auto manifest = juce::File (state.getProperty ("manifest").toString());
+    const auto source = tracklens::localFileFromProject (state.getProperty ("source").toString());
+    const auto manifestPath = state.getProperty ("manifest").toString();
+    const auto manifest = tracklens::cachedManifestFromProject (manifestPath, cacheRoot());
     setTempoMultiplier (static_cast<double> (state.getProperty ("tempoMultiplier", 1.0)));
     if (manifest.existsAsFile() && restoreManifest (manifest, source))
         updateStatus (1.0, source.existsAsFile() ? "Restored cached analysis."
                                                  : "Restored analysis; source audio is missing.");
-    else if (manifest.getFullPathName().isNotEmpty())
+    else if (manifestPath.isNotEmpty())
         updateStatus (0.0, "Cached analysis is missing. Analyze the source again.");
 }
 

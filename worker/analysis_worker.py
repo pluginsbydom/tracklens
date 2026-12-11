@@ -18,7 +18,7 @@ from typing import Any
 
 VENDOR_DIRECTORY = Path(__file__).resolve().parent / "vendor"
 if VENDOR_DIRECTORY.is_dir():
-    sys.path.insert(0, str(VENDOR_DIRECTORY))
+    sys.path.append(str(VENDOR_DIRECTORY))
 
 SETTINGS_VERSION = "tracklens-dsp-v2"
 SUPPORTED_EXTENSIONS = {".wav", ".flac", ".mp3"}

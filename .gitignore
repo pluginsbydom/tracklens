@@ -13,3 +13,4 @@ worker/vendor/
 .vs/
 *.user
 *.suo
+installer/build/

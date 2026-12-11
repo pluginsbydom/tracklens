@@ -12,12 +12,14 @@ $worker = Join-Path $trackLensRoot 'worker\analysis_worker.py'
 $dist = Join-Path $trackLensRoot 'worker\dist'
 $work = Join-Path $trackLensRoot 'worker\build'
 $vendor = Join-Path $trackLensRoot 'worker\vendor'
-$extraPath = if (Test-Path -LiteralPath $vendor) { @('--paths', $vendor) } else { @() }
+# The vendor folder belongs to the portable Python. Mixing it into .venv would ship its older libraries.
+$useVendor = $python -eq $portablePython -and (Test-Path -LiteralPath $vendor)
+$extraPath = if ($useVendor) { @('--paths', $vendor) } else { @() }
 $previousPythonPath = $env:PYTHONPATH
 
 # One folder, not one file: a one-file worker unpacks 266 MB to %TEMP% on every run and leaves it there when cancelled.
 try {
-    if (Test-Path -LiteralPath $vendor) {
+    if ($useVendor) {
         $env:PYTHONPATH = if ($previousPythonPath) { $vendor + [IO.Path]::PathSeparator + $previousPythonPath } else { $vendor }
     }
     & $python -m PyInstaller --noconfirm --clean --onedir --name tracklens_worker `

@@ -16,8 +16,8 @@ FetchContent_Declare(
 FetchContent_MakeAvailable(JUCE)
 
 juce_add_plugin(TrackLens
-    COMPANY_NAME "Personal"
-    BUNDLE_ID "com.personal.tracklens"
+    COMPANY_NAME "Plugins by Dom"
+    BUNDLE_ID "com.pluginsbydom.tracklens"
     PLUGIN_MANUFACTURER_CODE TrLn
     PLUGIN_CODE TrL1
     FORMATS VST3 Standalone
@@ -44,6 +44,7 @@ target_sources(TrackLens PRIVATE
     src/PluginEditor.h
     src/PluginProcessor.cpp
     src/PluginProcessor.h
+    src/SafePaths.h
     src/PreviewPlayer.cpp
     src/PreviewPlayer.h
 )
@@ -54,7 +55,6 @@ target_compile_definitions(TrackLens PRIVATE
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
     JUCE_VST3_CAN_REPLACE_VST2=0
-    TRACKLENS_WORKER_SCRIPT="${TRACKLENS_WORKER_SCRIPT_PATH}"
 )
 
 target_link_libraries(TrackLens PRIVATE
@@ -73,6 +73,13 @@ target_link_libraries(TrackLens PRIVATE
     juce::juce_recommended_lto_flags
     juce::juce_recommended_warning_flags
 )
+
+option(TRACKLENS_DEV_WORKER "Let the plugin run the worker script from this checkout. Never ship this." OFF)
+if(TRACKLENS_DEV_WORKER)
+    target_compile_definitions(TrackLens PRIVATE
+        TRACKLENS_DEV_WORKER=1
+        TRACKLENS_WORKER_SCRIPT="${TRACKLENS_WORKER_SCRIPT_PATH}")
+endif()
 
 juce_generate_juce_header(TrackLens)
 

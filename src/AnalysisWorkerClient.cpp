@@ -22,10 +22,16 @@ juce::String quoteArgument (juce::String value)
 
 juce::File installedWorkerFile()
 {
-    return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
-        .getChildFile ("TrackLens")
-        .getChildFile ("worker")
-        .getChildFile ("tracklens_worker.exe");
+    for (const auto& folder : { juce::File::getSpecialLocation (juce::File::globalApplicationsDirectory)
+                                  .getChildFile ("Plugins by Dom").getChildFile ("TrackLens"),
+                              juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
+                                  .getChildFile ("TrackLens") })
+    {
+        const auto worker = folder.getChildFile ("worker").getChildFile ("tracklens_worker.exe");
+        if (worker.existsAsFile())
+            return worker;
+    }
+    return {};
 }
 
 #if JUCE_WINDOWS
@@ -157,6 +163,7 @@ juce::String AnalysisWorkerClient::resolveCommandLine() const
     if (installed.existsAsFile())
         return quoteArgument (installed.getFullPathName());
 
+#if TRACKLENS_DEV_WORKER
     const auto configuredWorker = juce::SystemStats::getEnvironmentVariable ("TRACKLENS_WORKER", {});
     if (configuredWorker.isNotEmpty())
         return quoteArgument (configuredWorker);
@@ -179,6 +186,9 @@ juce::String AnalysisWorkerClient::resolveCommandLine() const
             python = portablePython.existsAsFile() ? portablePython.getFullPathName() : "python";
     }
     return quoteArgument (python) + " -u " + quoteArgument (script);
+#else
+    return {};
+#endif
 }
 
 juce::File AnalysisWorkerClient::partialJobDirectory() const
@@ -289,7 +299,8 @@ void AnalysisWorkerClient::run()
     }
 
     HANDLE job = nullptr, process = nullptr;
-    const auto created = launchWorker (resolveCommandLine(), stdinRead, stdoutWrite, job, process);
+    const auto command = resolveCommandLine();
+    const auto created = command.isNotEmpty() && launchWorker (command, stdinRead, stdoutWrite, job, process);
     CloseHandle (stdoutWrite);
     CloseHandle (stdinRead);
     if (! created)
@@ -297,7 +308,8 @@ void AnalysisWorkerClient::run()
         CloseHandle (stdoutRead);
         CloseHandle (stdinWrite);
         running.store (false);
-        fail ("Could not start the TrackLens worker. Run tracklens/scripts/bootstrap-worker.ps1.");
+        fail (command.isEmpty() ? "The TrackLens worker is not installed. Reinstall TrackLens."
+                                : "Could not start the TrackLens worker. Reinstall TrackLens.");
         return;
     }
 
