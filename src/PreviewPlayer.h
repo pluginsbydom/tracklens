@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <JuceHeader.h>
 
 namespace tracklens
@@ -30,7 +31,13 @@ private:
     juce::TimeSliceThread readAheadThread { "TrackLens audio reader" };
     std::unique_ptr<juce::AudioFormatReaderSource> readerSource;
     juce::AudioTransportSource transport;
-    mutable juce::CriticalSection lock;
+    std::atomic<bool> playing { false };
+
+    // The audio thread try-locks audioLock and outputs silence if it fails, so hold that one only
+    // to change what is loaded or where it plays from. Readers take controlLock, always before audioLock.
+    mutable juce::CriticalSection controlLock;
+    juce::CriticalSection audioLock;
+    bool audioWasPlaying = false;
     double deviceSampleRate = 44100.0;
     int blockSize = 512;
     bool prepared = false;
