@@ -1,5 +1,6 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include "AppPaths.h"
 #include "SafePaths.h"
 #include "MidiExporter.h"
 
@@ -43,8 +44,7 @@ juce::AudioProcessorEditor* TrackLensAudioProcessor::createEditor()
 
 juce::File TrackLensAudioProcessor::cacheRoot() const
 {
-    return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
-        .getChildFile ("TrackLens").getChildFile ("cache");
+    return tracklens::userDataFolder().getChildFile ("cache");
 }
 
 bool TrackLensAudioProcessor::startAnalysis (const juce::File& source, const bool forceReprocess,

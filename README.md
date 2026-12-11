@@ -1,12 +1,15 @@
 # TrackLens
 
-TrackLens is a free Windows VST® plugin (VST3) and standalone app that analyzes a local WAV, FLAC, or MP3 file for its dominant BPM, global major/minor scale, and beat-aligned chord progression. Analysis runs in a local Python worker and never blocks the DAW audio thread.
+TrackLens is a free Windows and macOS VST® plugin (VST3) and standalone app that analyzes a local WAV, FLAC, or MP3 file for its dominant BPM, global major/minor scale, and beat-aligned chord progression. Analysis runs in a local Python worker and never blocks the DAW audio thread.
 
 ## Install
 
-**[Download the TrackLens installer](https://github.com/pluginsbydom/tracklens/releases/latest/download/TrackLens-Setup.exe)** and run it, then rescan plugins in your DAW. Requires 64-bit Windows 10 or 11.
+Download the installer, run it, then rescan plugins in your DAW.
 
-The installer is not code-signed, so Windows may warn about an unknown publisher. Older versions and SHA256 checksums are on the [Releases](https://github.com/pluginsbydom/tracklens/releases) page.
+- **[Windows](https://github.com/pluginsbydom/tracklens/releases/latest/download/TrackLens-Setup.exe)**: 64-bit Windows 10 or 11. The installer is not code-signed, so Windows may warn about an unknown publisher.
+- **[macOS](https://github.com/pluginsbydom/tracklens/releases/latest/download/TrackLens-macOS.pkg)**: macOS 14 or newer on Apple Silicon. The installer is not signed with an Apple Developer ID, so macOS blocks it at first: open it once, then go to **System Settings > Privacy & Security** and click **Open Anyway**.
+
+Older versions and SHA256 checksums are on the [Releases](https://github.com/pluginsbydom/tracklens/releases) page.
 
 ## Workflow
 
@@ -51,8 +54,8 @@ The result is in `installer/build/out`.
 Every push is built and tested, but nothing is released until someone starts it:
 
 1. Raise the version in `CMakeLists.txt` and push it to `master`.
-2. Run the **Release** workflow from the Actions tab, or `gh workflow run release.yml`. It builds the installer into a draft release.
-3. Try that installer in a DAW, then publish the draft.
+2. Run the **Release** workflow from the Actions tab, or `gh workflow run release.yml`. It builds both installers into a draft release.
+3. Try the installers in a DAW, then publish the draft.
 
 ## Test
 
@@ -80,6 +83,25 @@ To exercise a licensed real audio file:
 ```
 
 The per-user VST3 is installed below `%LOCALAPPDATA%\Programs\Common\VST3`, the worker (an `.exe` plus its `_internal` folder) below `%APPDATA%\TrackLens\worker`, and analysis caches below `%APPDATA%\TrackLens\cache`.
+
+## macOS
+
+Needs an Apple Silicon Mac with macOS 14 or newer, the Xcode command line tools, and `brew install cmake ninja python@3.11`. Each PowerShell script has a shell version:
+
+```sh
+./scripts/bootstrap-worker.sh
+./scripts/build.sh               # add --dev-worker to run the worker from this checkout
+./scripts/test.sh
+./scripts/package-worker.sh
+./scripts/install-vst3.sh --worker
+./scripts/build-installer.sh     # makes installer/build/out/TrackLens-macOS.pkg
+```
+
+The per-user VST3 goes to `~/Library/Audio/Plug-Ins/VST3`, and the worker and cache below `~/Library/Application Support/TrackLens`. To remove what the installer added:
+
+```sh
+sudo rm -rf /Applications/TrackLens.app /Library/Audio/Plug-Ins/VST3/TrackLens.vst3 "/Library/Application Support/Plugins by Dom/TrackLens"
+```
 
 ## Worker protocol
 

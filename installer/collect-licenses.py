@@ -10,7 +10,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 OUT = REPO / "installer" / "build" / "licenses"
 # Build tools: present in the environment, absent from the packaged worker.
-BUILD_ONLY = {"altgraph", "pefile", "pip", "pywin32-ctypes", "pyinstaller-hooks-contrib", "setuptools", "wheel"}
+BUILD_ONLY = {"altgraph", "macholib", "pefile", "pip", "pywin32-ctypes", "pyinstaller-hooks-contrib", "setuptools", "wheel"}
 LICENSE_NAME = re.compile(r"^(licen[cs]e|copying|notice|authors)", re.IGNORECASE)
 
 
@@ -43,7 +43,7 @@ def main() -> int:
             missing.append(f"{name} {dist.version}")
 
     base = Path(sys.base_prefix)
-    python_licenses = [p for p in (base / "LICENSE.txt", *sorted(base.glob("licenses/*"))) if p.is_file()]
+    python_licenses = [p for p in (base / "LICENSE.txt", *sorted(base.glob("lib/python3*/LICENSE.txt")), *sorted(base.glob("licenses/*"))) if p.is_file()]
     if not python_licenses:
         missing.append("Python")
     for p in python_licenses:
