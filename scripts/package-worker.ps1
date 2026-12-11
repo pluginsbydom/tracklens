@@ -15,11 +15,12 @@ $vendor = Join-Path $trackLensRoot 'worker\vendor'
 $extraPath = if (Test-Path -LiteralPath $vendor) { @('--paths', $vendor) } else { @() }
 $previousPythonPath = $env:PYTHONPATH
 
+# One folder, not one file: a one-file worker unpacks 266 MB to %TEMP% on every run and leaves it there when cancelled.
 try {
     if (Test-Path -LiteralPath $vendor) {
         $env:PYTHONPATH = if ($previousPythonPath) { $vendor + [IO.Path]::PathSeparator + $previousPythonPath } else { $vendor }
     }
-    & $python -m PyInstaller --noconfirm --clean --onefile --name tracklens_worker `
+    & $python -m PyInstaller --noconfirm --clean --onedir --name tracklens_worker `
         --distpath $dist --workpath $work --specpath (Join-Path $trackLensRoot 'worker') `
         @extraPath --exclude-module torch --exclude-module torchaudio --exclude-module demucs `
         --exclude-module matplotlib --exclude-module pandas $worker
@@ -28,6 +29,6 @@ try {
     $env:PYTHONPATH = $previousPythonPath
 }
 if ($packageExitCode -ne 0) { throw 'Worker packaging failed.' }
-& (Join-Path $dist 'tracklens_worker.exe') --analysis-self-test
+& (Join-Path $dist 'tracklens_worker\tracklens_worker.exe') --analysis-self-test
 if ($LASTEXITCODE -ne 0) { throw 'The packaged worker analysis self-test failed.' }
-Write-Host "Packaged worker: $dist\tracklens_worker.exe"
+Write-Host "Packaged worker: $dist\tracklens_worker"

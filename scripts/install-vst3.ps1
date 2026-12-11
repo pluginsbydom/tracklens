@@ -30,10 +30,14 @@ if (-not $WorkerOnly) {
 }
 
 if ($InstallWorker -or $WorkerOnly) {
-    $sourceWorker = Join-Path $trackLensRoot 'worker\dist\tracklens_worker.exe'
-    if (-not (Test-Path -LiteralPath $sourceWorker)) { throw 'Run scripts/package-worker.ps1 first.' }
+    $sourceWorker = Join-Path $trackLensRoot 'worker\dist\tracklens_worker'
+    if (-not (Test-Path -LiteralPath (Join-Path $sourceWorker 'tracklens_worker.exe'))) { throw 'Run scripts/package-worker.ps1 first.' }
     $workerDirectory = Join-Path $env:APPDATA 'TrackLens\worker'
     New-Item -ItemType Directory -Path $workerDirectory -Force | Out-Null
-    Copy-Item -LiteralPath $sourceWorker -Destination (Join-Path $workerDirectory 'tracklens_worker.exe') -Force
+    foreach ($item in 'tracklens_worker.exe', '_internal') {
+        $target = Join-Path $workerDirectory $item
+        if (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target -Recurse -Force }
+        Copy-Item -LiteralPath (Join-Path $sourceWorker $item) -Destination $target -Recurse
+    }
     Write-Host "Installed worker: $workerDirectory\tracklens_worker.exe"
 }

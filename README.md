@@ -47,7 +47,7 @@ To exercise a licensed real audio file:
 ./scripts/install-vst3.ps1 -InstallWorker
 ```
 
-The per-user VST3 is installed below `%LOCALAPPDATA%\Programs\Common\VST3`, the worker below `%APPDATA%\TrackLens\worker`, and analysis caches below `%APPDATA%\TrackLens\cache`.
+The per-user VST3 is installed below `%LOCALAPPDATA%\Programs\Common\VST3`, the worker (an `.exe` plus its `_internal` folder) below `%APPDATA%\TrackLens\worker`, and analysis caches below `%APPDATA%\TrackLens\cache`.
 
 ## Worker protocol
 
