@@ -31,7 +31,7 @@ public:
                    bool mainChordsOnly = false);
     void cancelJob();
 
-    [[nodiscard]] bool isRunningJob() const noexcept { return running.load(); }
+    [[nodiscard]] bool isRunningJob() const noexcept { return running.load() || isThreadRunning(); }
 
 private:
     struct QueuedEvent
@@ -62,7 +62,7 @@ private:
     std::atomic<bool> cancelled { false };
 
 #if JUCE_WINDOWS
-    void* processHandle = nullptr;
+    void* workerJob = nullptr;
 #endif
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AnalysisWorkerClient)

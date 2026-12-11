@@ -27,6 +27,64 @@ juce::File installedWorkerFile()
         .getChildFile ("worker")
         .getChildFile ("tracklens_worker.exe");
 }
+
+#if JUCE_WINDOWS
+// The job object holds the worker and every process it starts, and Windows ends them all when the
+// job closes: a packaged worker is a launcher plus a child, so ending one process is not enough.
+// Only the two listed pipe ends are inherited, so no other worker can hold this one's pipes open.
+bool launchWorker (const juce::String& command, HANDLE stdinRead, HANDLE stdoutWrite, HANDLE& job, HANDLE& process)
+{
+    const std::wstring wideCommand (command.toWideCharPointer());
+    std::vector<wchar_t> mutableCommand (wideCommand.begin(), wideCommand.end());
+    mutableCommand.push_back (L'\0');
+
+    job = CreateJobObjectW (nullptr, nullptr);
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits {};
+    limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+
+    SIZE_T attributeBytes = 0;
+    InitializeProcThreadAttributeList (nullptr, 2, 0, &attributeBytes);
+    std::vector<char> attributeStorage (attributeBytes);
+    const auto attributes = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST> (attributeStorage.data());
+
+    BOOL created = FALSE;
+    PROCESS_INFORMATION information {};
+    if (job != nullptr
+        && SetInformationJobObject (job, JobObjectExtendedLimitInformation, &limits, sizeof (limits))
+        && InitializeProcThreadAttributeList (attributes, 2, 0, &attributeBytes))
+    {
+        HANDLE inherited[] { stdinRead, stdoutWrite };
+        STARTUPINFOEXW startup {};
+        startup.StartupInfo.cb = sizeof (startup);
+        startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+        startup.StartupInfo.hStdInput = stdinRead;
+        startup.StartupInfo.hStdOutput = stdoutWrite;
+        startup.StartupInfo.hStdError = stdoutWrite;
+        startup.lpAttributeList = attributes;
+
+        created = UpdateProcThreadAttribute (attributes, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
+                                             inherited, sizeof (inherited), nullptr, nullptr)
+               && UpdateProcThreadAttribute (attributes, 0, PROC_THREAD_ATTRIBUTE_JOB_LIST,
+                                             &job, sizeof (job), nullptr, nullptr)
+               && CreateProcessW (nullptr, mutableCommand.data(), nullptr, nullptr, TRUE,
+                                  CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT,
+                                  nullptr, nullptr, &startup.StartupInfo, &information);
+        DeleteProcThreadAttributeList (attributes);
+    }
+
+    if (! created)
+    {
+        if (job != nullptr)
+            CloseHandle (job);
+        job = nullptr;
+        return false;
+    }
+
+    CloseHandle (information.hThread);
+    process = information.hProcess;
+    return true;
+}
+#endif
 }
 
 AnalysisWorkerClient::AnalysisWorkerClient() : juce::Thread ("TrackLens analysis worker") {}
@@ -47,7 +105,7 @@ bool AnalysisWorkerClient::startJob (const juce::File& sourceFile,
                                      const bool forceReprocess,
                                      const bool mainChordsOnly)
 {
-    if (running.load() || ! sourceFile.existsAsFile() || ! outputDirectory.createDirectory())
+    if (isRunningJob() || ! sourceFile.existsAsFile() || ! outputDirectory.createDirectory())
         return false;
 
     {
@@ -61,7 +119,11 @@ bool AnalysisWorkerClient::startJob (const juce::File& sourceFile,
     }
     cancelled.store (false);
     running.store (true);
-    startThread();
+    if (! startThread())
+    {
+        running.store (false);
+        return false;
+    }
     return true;
 }
 
@@ -72,8 +134,8 @@ void AnalysisWorkerClient::cancelJob()
     cancelled.store (true);
 #if JUCE_WINDOWS
     const juce::ScopedLock lock (stateLock);
-    if (processHandle != nullptr)
-        TerminateProcess (static_cast<HANDLE> (processHandle), 2);
+    if (workerJob != nullptr)
+        TerminateJobObject (static_cast<HANDLE> (workerJob), 2);
 #endif
 }
 
@@ -202,9 +264,6 @@ void AnalysisWorkerClient::parseEventLine (const juce::String& line)
 void AnalysisWorkerClient::run()
 {
 #if JUCE_WINDOWS
-    SECURITY_ATTRIBUTES security {};
-    security.nLength = sizeof (SECURITY_ATTRIBUTES);
-    security.bInheritHandle = TRUE;
     HANDLE stdoutRead = nullptr, stdoutWrite = nullptr;
     HANDLE stdinRead = nullptr, stdinWrite = nullptr;
     bool terminalEventSeen = false;
@@ -215,10 +274,10 @@ void AnalysisWorkerClient::run()
         enqueue ({ QueuedEvent::Type::error, 0.0, message, {} });
     };
 
-    if (! CreatePipe (&stdoutRead, &stdoutWrite, &security, 0)
-        || ! SetHandleInformation (stdoutRead, HANDLE_FLAG_INHERIT, 0)
-        || ! CreatePipe (&stdinRead, &stdinWrite, &security, 0)
-        || ! SetHandleInformation (stdinWrite, HANDLE_FLAG_INHERIT, 0))
+    if (! CreatePipe (&stdoutRead, &stdoutWrite, nullptr, 0)
+        || ! SetHandleInformation (stdoutWrite, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT)
+        || ! CreatePipe (&stdinRead, &stdinWrite, nullptr, 0)
+        || ! SetHandleInformation (stdinRead, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT))
     {
         if (stdoutRead != nullptr) CloseHandle (stdoutRead);
         if (stdoutWrite != nullptr) CloseHandle (stdoutWrite);
@@ -229,19 +288,8 @@ void AnalysisWorkerClient::run()
         return;
     }
 
-    STARTUPINFOW startup {};
-    startup.cb = sizeof (STARTUPINFOW);
-    startup.dwFlags = STARTF_USESTDHANDLES;
-    startup.hStdInput = stdinRead;
-    startup.hStdOutput = stdoutWrite;
-    startup.hStdError = stdoutWrite;
-
-    PROCESS_INFORMATION process {};
-    const std::wstring wideCommand (resolveCommandLine().toWideCharPointer());
-    std::vector<wchar_t> mutableCommand (wideCommand.begin(), wideCommand.end());
-    mutableCommand.push_back (L'\0');
-    const auto created = CreateProcessW (nullptr, mutableCommand.data(), nullptr, nullptr, TRUE,
-                                         CREATE_NO_WINDOW, nullptr, nullptr, &startup, &process);
+    HANDLE job = nullptr, process = nullptr;
+    const auto created = launchWorker (resolveCommandLine(), stdinRead, stdoutWrite, job, process);
     CloseHandle (stdoutWrite);
     CloseHandle (stdinRead);
     if (! created)
@@ -253,10 +301,11 @@ void AnalysisWorkerClient::run()
         return;
     }
 
-    CloseHandle (process.hThread);
     {
         const juce::ScopedLock lock (stateLock);
-        processHandle = process.hProcess;
+        workerJob = job;
+        if (cancelled.load())
+            TerminateJobObject (job, 2);
     }
 
     const auto requestString = createRequestLine();
@@ -296,14 +345,15 @@ void AnalysisWorkerClient::run()
     }
 
     CloseHandle (stdoutRead);
-    WaitForSingleObject (process.hProcess, 5000);
+    WaitForSingleObject (process, 5000);
     DWORD exitCode = 1;
-    GetExitCodeProcess (process.hProcess, &exitCode);
-    CloseHandle (process.hProcess);
+    GetExitCodeProcess (process, &exitCode);
     {
         const juce::ScopedLock lock (stateLock);
-        processHandle = nullptr;
+        workerJob = nullptr;
     }
+    CloseHandle (job);
+    CloseHandle (process);
 
     if (cancelled.load())
     {
