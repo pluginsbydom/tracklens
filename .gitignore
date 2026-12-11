@@ -1,0 +1,15 @@
+build/
+build-ninja/
+.cache/
+.venv/
+.tools/
+__pycache__/
+*.pyc
+worker/dist/
+worker/build/
+worker/*.spec
+worker/vendor/
+.idea/
+.vs/
+*.user
+*.suo
