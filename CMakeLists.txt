@@ -31,13 +31,34 @@ juce_add_plugin(TrackLens
     COPY_PLUGIN_AFTER_BUILD FALSE
 )
 
-target_sources(TrackLens PRIVATE
+juce_add_binary_data(TrackLensFonts
+    HEADER_NAME TrackLensFonts.h
+    NAMESPACE TrackLensFonts
+    SOURCES
+        assets/fonts/Gabarito-400.ttf
+        assets/fonts/Gabarito-500.ttf
+        assets/fonts/Gabarito-700.ttf
+)
+
+set(TRACKLENS_VIEW_SOURCES
     src/AnalysisTypes.cpp
     src/AnalysisTypes.h
-    src/AnalysisWorkerClient.cpp
-    src/AnalysisWorkerClient.h
     src/ChordTimeline.cpp
     src/ChordTimeline.h
+    src/HarmonyWheel.cpp
+    src/HarmonyWheel.h
+    src/LookAndFeel.cpp
+    src/LookAndFeel.h
+    src/ReducedMotion.cpp
+    src/ReducedMotion.h
+    src/TrackLensView.cpp
+    src/TrackLensView.h
+)
+
+target_sources(TrackLens PRIVATE
+    ${TRACKLENS_VIEW_SOURCES}
+    src/AnalysisWorkerClient.cpp
+    src/AnalysisWorkerClient.h
     src/MidiExporter.cpp
     src/MidiExporter.h
     src/PluginEditor.cpp
@@ -58,6 +79,7 @@ target_compile_definitions(TrackLens PRIVATE
 )
 
 target_link_libraries(TrackLens PRIVATE
+    TrackLensFonts
     juce::juce_audio_basics
     juce::juce_audio_formats
     juce::juce_audio_processors
@@ -103,6 +125,17 @@ if(TRACKLENS_BUILD_TESTS)
     target_compile_definitions(TrackLensTests PRIVATE JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0)
     juce_generate_juce_header(TrackLensTests)
     add_test(NAME TrackLensTests COMMAND TrackLensTests)
+
+    # Renders the window to PNG files, to look at. Not a test.
+    juce_add_console_app(TrackLensUiSnapshot PRODUCT_NAME "TrackLensUiSnapshot")
+    target_sources(TrackLensUiSnapshot PRIVATE tests/UiSnapshot.cpp ${TRACKLENS_VIEW_SOURCES})
+    target_link_libraries(TrackLensUiSnapshot PRIVATE
+        TrackLensFonts
+        juce::juce_gui_basics
+        juce::juce_recommended_warning_flags
+    )
+    target_compile_definitions(TrackLensUiSnapshot PRIVATE JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0)
+    juce_generate_juce_header(TrackLensUiSnapshot)
 
     if(WIN32)
         add_executable(TrackLensVstSmoke tests/VstBundleSmoke.cpp)

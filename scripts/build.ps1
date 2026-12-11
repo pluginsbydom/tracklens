@@ -23,7 +23,7 @@ $ninja = Join-Path $visualStudio 'Common7\IDE\CommonExtensions\Microsoft\CMake\N
 if (-not (Test-Path -LiteralPath $ninja)) { throw 'Ninja was not found in the Visual Studio installation.' }
 
 $configure = 'call "{0}" && "{1}" -S "{2}" -B "{3}" -G Ninja -DCMAKE_BUILD_TYPE={4} -DCMAKE_MAKE_PROGRAM="{5}" -DTRACKLENS_DEV_WORKER={6}' -f $vcvars, $cmake, $trackLensRoot, $buildPath, $Configuration, $ninja, $(if ($DevWorker) { 'ON' } else { 'OFF' })
-$compile = 'call "{0}" && "{1}" --build "{2}" --target TrackLens_VST3 TrackLens_Standalone TrackLensTests TrackLensVstSmoke --parallel' -f $vcvars, $cmake, $buildPath
+$compile = 'call "{0}" && "{1}" --build "{2}" --target TrackLens_VST3 TrackLens_Standalone TrackLensTests TrackLensVstSmoke TrackLensUiSnapshot --parallel' -f $vcvars, $cmake, $buildPath
 & cmd.exe /d /s /c $configure
 if ($LASTEXITCODE -ne 0) { throw 'CMake configuration failed.' }
 & cmd.exe /d /s /c $compile

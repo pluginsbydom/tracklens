@@ -68,7 +68,7 @@ bool TrackLensAudioProcessor::startAnalysis (const juce::File& source, const boo
     updateStatus (0.01, mainChordsOnly ? "Reanalyzing the main chords..." : "Starting local analysis...");
     if (! worker.startJob (source, cacheRoot(), forceReprocess, mainChordsOnly))
     {
-        updateStatus (0.0, "Could not start analysis. Check the cache folder and worker setup.");
+        updateStatus (0.0, "Could not start analysis. Check the cache folder and worker setup.", true);
         return false;
     }
     return true;
@@ -171,6 +171,12 @@ juce::String TrackLensAudioProcessor::getStatus() const
     return status;
 }
 
+bool TrackLensAudioProcessor::isStatusError() const
+{
+    const juce::ScopedLock lock (stateLock);
+    return statusIsError;
+}
+
 juce::String TrackLensAudioProcessor::getSourceName() const
 {
     const juce::ScopedLock lock (stateLock);
@@ -185,12 +191,13 @@ juce::File TrackLensAudioProcessor::getSourceFile() const
 
 bool TrackLensAudioProcessor::isAnalyzing() const { return worker.isRunningJob(); }
 
-void TrackLensAudioProcessor::updateStatus (const double fraction, const juce::String& message)
+void TrackLensAudioProcessor::updateStatus (const double fraction, const juce::String& message, const bool isError)
 {
     {
         const juce::ScopedLock lock (stateLock);
         progress = juce::jlimit (0.0, 1.0, fraction);
         status = message;
+        statusIsError = isError;
     }
     sendChangeMessage();
 }
@@ -219,7 +226,7 @@ void TrackLensAudioProcessor::analysisCompleted (const tracklens::AnalysisResult
 
 void TrackLensAudioProcessor::analysisFailed (const juce::String& message)
 {
-    updateStatus (0.0, message);
+    updateStatus (0.0, message, message != "Analysis cancelled.");
 }
 
 bool TrackLensAudioProcessor::restoreManifest (const juce::File& manifest, const juce::File& storedSource)
@@ -266,9 +273,9 @@ void TrackLensAudioProcessor::setStateInformation (const void* data, const int s
     setTempoMultiplier (static_cast<double> (state.getProperty ("tempoMultiplier", 1.0)));
     if (manifest.existsAsFile() && restoreManifest (manifest, source))
         updateStatus (1.0, source.existsAsFile() ? "Restored cached analysis."
-                                                 : "Restored analysis; source audio is missing.");
+                                                 : "Restored analysis; source audio is missing.", ! source.existsAsFile());
     else if (manifestPath.isNotEmpty())
-        updateStatus (0.0, "Cached analysis is missing. Analyze the source again.");
+        updateStatus (0.0, "Cached analysis is missing. Analyze the source again.", true);
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()

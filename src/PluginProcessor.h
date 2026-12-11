@@ -52,6 +52,7 @@ public:
     [[nodiscard]] tracklens::AnalysisResult getAnalysis() const;
     [[nodiscard]] double getProgress() const;
     [[nodiscard]] juce::String getStatus() const;
+    [[nodiscard]] bool isStatusError() const;
     [[nodiscard]] juce::String getSourceName() const;
     [[nodiscard]] juce::File getSourceFile() const;
     [[nodiscard]] bool isAnalyzing() const;
@@ -60,7 +61,7 @@ private:
     void analysisProgress (double fraction, const juce::String& stage) override;
     void analysisCompleted (const tracklens::AnalysisResult& result) override;
     void analysisFailed (const juce::String& message) override;
-    void updateStatus (double fraction, const juce::String& message);
+    void updateStatus (double fraction, const juce::String& message, bool isError = false);
     bool restoreManifest (const juce::File& manifest, const juce::File& storedSource);
     [[nodiscard]] juce::File cacheRoot() const;
 
@@ -72,6 +73,7 @@ private:
     double progress = 0.0;
     double tempoMultiplier = 1.0;
     juce::String status { "Drop a WAV, FLAC, or MP3 file to begin." };
+    bool statusIsError = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (TrackLensAudioProcessor)
 };

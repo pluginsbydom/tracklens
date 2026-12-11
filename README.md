@@ -15,9 +15,9 @@ The installer is not code-signed, so Windows may warn about an unknown publisher
 3. Preview the source and click the timeline to seek.
 4. Choose detected, half-time, or double-time BPM.
 5. Export root-position chord MIDI for FL Studio.
-6. Click **Find main chords** to re-analyze the source and show a compact main-chord summary above the timeline (for example, **Am → F → C → G**).
+6. Click **Find main chords** to re-analyze the source and show a compact main-chord summary above the timeline (for example, **Am F C G**).
 
-The main-chord pass uses stronger smoothing to reduce fleeting chord changes, then searches for recurring sequences with similar timing. It returns one estimated progression of 2–8 chord positions (often 3–6), preserving repeated chord positions within a phrase. This is a chorus candidate based on harmonic repetition, not a guaranteed chorus detector: a repeated verse or backing loop can also be selected. If no reliable repeated progression is found, it lists up to eight dominant chords by prominence, separated with slashes rather than arrows; silence or weak harmony produces an unavailable result. The full timeline and MIDI export still cover the whole song. Main-chord results are cached separately and restored with the project. Cancelling or failing a re-analysis keeps the previous result visible.
+The main-chord pass uses stronger smoothing to reduce fleeting chord changes, then searches for recurring sequences with similar timing. It returns one estimated progression of 2–8 chord positions (often 3–6), preserving repeated chord positions within a phrase. This is a chorus candidate based on harmonic repetition, not a guaranteed chorus detector: a repeated verse or backing loop can also be selected. If no reliable repeated progression is found, it lists up to eight dominant chords by prominence, drawn as separate blocks rather than joined ones; silence or weak harmony produces an unavailable result. The full timeline and MIDI export still cover the whole song. Main-chord results are cached separately and restored with the project. Cancelling or failing a re-analysis keeps the previous result visible.
 
 Very short, silent, or weakly rhythmic material may report unavailable BPM or harmony instead of guessing. Preview transport is independent from the FL Studio timeline, and v1 assumes a single global tempo and 4/4 for MIDI export.
 
@@ -60,6 +60,12 @@ Every push is built and tested, but nothing is released until someone starts it:
 ./scripts/test.ps1
 ```
 
+To see the window in all its states without a DAW, render it to PNG files:
+
+```powershell
+./build-ninja/TrackLensUiSnapshot_artefacts/Release/TrackLensUiSnapshot.exe snapshots
+```
+
 To exercise a licensed real audio file:
 
 ```powershell
@@ -84,5 +90,7 @@ TrackLens uses librosa 0.11 with a transparent chroma/template decoder. It does 
 ## License
 
 TrackLens's source code is under the [MIT license](LICENSE). It builds with JUCE under the AGPLv3, so the built plugin, app and installer are distributed under the [AGPLv3](installer/AGPL-3.0.txt). If you want to ship a closed-source build, you need your own [JUCE license](https://juce.com/get-juce/).
+
+The Gabarito typeface is built in under the [SIL Open Font License](assets/fonts/OFL.txt).
 
 The installer includes every third-party license. VST is a registered trademark of Steinberg Media Technologies GmbH.
