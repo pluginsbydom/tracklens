@@ -238,7 +238,7 @@ int main (int argc, char* argv[])
         "Delete", "Keep", {}, juce::MessageBoxIconType::WarningIcon, 2, nullptr));
     shots.save (*confirm, "25-alert-confirm");
     const std::unique_ptr<juce::AlertWindow> done (look.createAlertWindow (
-        "Export complete", "The tempo-aware chord MIDI file is ready for FL Studio.", "OK", {}, {},
+        "Export complete", "The tempo-aware chord MIDI file is ready for your DAW.", "OK", {}, {},
         juce::MessageBoxIconType::InfoIcon, 1, nullptr));
     shots.save (*done, "26-alert-done");
 

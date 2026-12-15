@@ -100,7 +100,7 @@ void TrackLensAudioProcessorEditor::chooseMidiFile()
                                                         {}, safe.getComponent());
             else
                 juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "Export complete",
-                                                        "The tempo-aware chord MIDI file is ready for FL Studio.",
+                                                        "The tempo-aware chord MIDI file is ready for your DAW.",
                                                         {}, safe.getComponent());
         });
 }
