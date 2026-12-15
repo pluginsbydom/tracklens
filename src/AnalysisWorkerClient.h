@@ -47,7 +47,7 @@ private:
     void enqueue (QueuedEvent event);
     void parseEventLine (const juce::String& line);
     [[nodiscard]] juce::String createRequestLine() const;
-    [[nodiscard]] juce::String resolveCommandLine() const;
+    [[nodiscard]] juce::StringArray resolveCommand() const;
     [[nodiscard]] juce::File partialJobDirectory() const;
 
     mutable juce::CriticalSection stateLock;
@@ -63,6 +63,8 @@ private:
 
 #if JUCE_WINDOWS
     void* workerJob = nullptr;
+#elif JUCE_MAC
+    int workerPid = 0; // also the id of the process group that holds everything the worker starts
 #endif
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AnalysisWorkerClient)

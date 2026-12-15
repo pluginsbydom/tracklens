@@ -1,33 +1,38 @@
 #include "AnalysisWorkerClient.h"
+#include "AppPaths.h"
 
 #include <array>
-#include <cstring>
+#include <initializer_list>
 #include <string>
 #include <vector>
 
 #if JUCE_WINDOWS
  #define WIN32_LEAN_AND_MEAN
  #include <windows.h>
+#elif JUCE_MAC
+ #include <cerrno>
+ #include <crt_externs.h>
+ #include <fcntl.h>
+ #include <signal.h>
+ #include <spawn.h>
+ #include <sys/wait.h>
+ #include <unistd.h>
 #endif
 
 namespace tracklens
 {
 namespace
 {
-juce::String quoteArgument (juce::String value)
-{
-    value = value.replace ("\"", "\\\"");
-    return "\"" + value + "\"";
-}
-
 juce::File installedWorkerFile()
 {
-    for (const auto& folder : { juce::File::getSpecialLocation (juce::File::globalApplicationsDirectory)
-                                  .getChildFile ("Plugins by Dom").getChildFile ("TrackLens"),
-                              juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
-                                  .getChildFile ("TrackLens") })
+#if JUCE_WINDOWS
+    const auto* name = "tracklens_worker.exe";
+#else
+    const auto* name = "tracklens_worker";
+#endif
+    for (const auto& folder : { installFolder(), userDataFolder() })
     {
-        const auto worker = folder.getChildFile ("worker").getChildFile ("tracklens_worker.exe");
+        const auto worker = folder.getChildFile ("worker").getChildFile (name);
         if (worker.existsAsFile())
             return worker;
     }
@@ -35,6 +40,12 @@ juce::File installedWorkerFile()
 }
 
 #if JUCE_WINDOWS
+juce::String quoteArgument (juce::String value)
+{
+    value = value.replace ("\"", "\\\"");
+    return "\"" + value + "\"";
+}
+
 // The job object holds the worker and every process it starts, and Windows ends them all when the
 // job closes: a packaged worker is a launcher plus a child, so ending one process is not enough.
 // Only the two listed pipe ends are inherited, so no other worker can hold this one's pipes open.
@@ -90,6 +101,75 @@ bool launchWorker (const juce::String& command, HANDLE stdinRead, HANDLE stdoutW
     process = information.hProcess;
     return true;
 }
+#elif JUCE_MAC
+bool openPipe (int (&ends)[2])
+{
+    if (pipe (ends) != 0)
+        return false;
+    for (const auto end : ends)
+        fcntl (end, F_SETFD, FD_CLOEXEC);
+    // A worker that has already ended must not end the DAW with SIGPIPE.
+    fcntl (ends[1], F_SETNOSIGPIPE, 1);
+    return true;
+}
+
+void closeEnds (std::initializer_list<int> ends)
+{
+    for (const auto end : ends)
+        if (end >= 0)
+            close (end);
+}
+
+// The worker leads a new process group, so that one kill ends it and every process it starts.
+// It inherits only the two listed pipe ends, so no other worker can hold this one's pipes open.
+bool spawnWorker (const juce::StringArray& command, const int stdinRead, const int stdoutWrite, pid_t& pid)
+{
+    std::vector<std::string> arguments;
+    for (const auto& argument : command)
+        arguments.push_back (argument.toStdString());
+    std::vector<char*> argumentPointers;
+    for (auto& argument : arguments)
+        argumentPointers.push_back (argument.data());
+    argumentPointers.push_back (nullptr);
+
+    posix_spawn_file_actions_t files;
+    posix_spawnattr_t attributes;
+    posix_spawn_file_actions_init (&files);
+    posix_spawnattr_init (&attributes);
+    posix_spawn_file_actions_adddup2 (&files, stdinRead, STDIN_FILENO);
+    posix_spawn_file_actions_adddup2 (&files, stdoutWrite, STDOUT_FILENO);
+    posix_spawn_file_actions_adddup2 (&files, stdoutWrite, STDERR_FILENO);
+    const auto configured = posix_spawnattr_setpgroup (&attributes, 0) == 0
+                         && posix_spawnattr_setflags (&attributes, POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_CLOEXEC_DEFAULT) == 0;
+    const auto created = configured
+        && posix_spawnp (&pid, argumentPointers[0], &files, &attributes, argumentPointers.data(), *_NSGetEnviron()) == 0;
+    posix_spawnattr_destroy (&attributes);
+    posix_spawn_file_actions_destroy (&files);
+    return created;
+}
+
+// Gives the worker 5 seconds to end by itself. Its id stays reserved until the waitpid that sees it end.
+int reapWorker (const pid_t pid)
+{
+    int status = 0;
+    pid_t ended = 0;
+    for (int wait = 0; wait < 250 && ended == 0; ++wait)
+    {
+        ended = waitpid (pid, &status, WNOHANG);
+        if (ended == 0)
+            juce::Thread::sleep (20);
+    }
+    if (ended == 0)
+    {
+        kill (-pid, SIGKILL);
+        do
+            ended = waitpid (pid, &status, 0);
+        while (ended < 0 && errno == EINTR);
+    }
+    if (ended != pid)
+        return 1;
+    return WIFEXITED (status) ? WEXITSTATUS (status) : 128 + WTERMSIG (status);
+}
 #endif
 }
 
@@ -142,6 +222,10 @@ void AnalysisWorkerClient::cancelJob()
     const juce::ScopedLock lock (stateLock);
     if (workerJob != nullptr)
         TerminateJobObject (static_cast<HANDLE> (workerJob), 2);
+#elif JUCE_MAC
+    const juce::ScopedLock lock (stateLock);
+    if (workerPid != 0)
+        kill (-workerPid, SIGKILL);
 #endif
 }
 
@@ -157,16 +241,16 @@ juce::String AnalysisWorkerClient::createRequestLine() const
     return juce::JSON::toString (juce::var (object), true) + "\n";
 }
 
-juce::String AnalysisWorkerClient::resolveCommandLine() const
+juce::StringArray AnalysisWorkerClient::resolveCommand() const
 {
     const auto installed = installedWorkerFile();
     if (installed.existsAsFile())
-        return quoteArgument (installed.getFullPathName());
+        return juce::StringArray (installed.getFullPathName());
 
 #if TRACKLENS_DEV_WORKER
     const auto configuredWorker = juce::SystemStats::getEnvironmentVariable ("TRACKLENS_WORKER", {});
     if (configuredWorker.isNotEmpty())
-        return quoteArgument (configuredWorker);
+        return juce::StringArray (configuredWorker);
 
     auto script = juce::SystemStats::getEnvironmentVariable ("TRACKLENS_WORKER_SCRIPT", {});
     if (script.isEmpty())
@@ -175,17 +259,18 @@ juce::String AnalysisWorkerClient::resolveCommandLine() const
     auto python = juce::SystemStats::getEnvironmentVariable ("TRACKLENS_PYTHON", {});
     if (python.isEmpty())
     {
-        const auto workspace = juce::File (script).getParentDirectory().getParentDirectory().getParentDirectory();
-        const auto environmentPython = juce::File (script).getParentDirectory().getParentDirectory().getChildFile (".venv")
-            .getChildFile ("Scripts").getChildFile ("python.exe");
-        const auto portablePython = workspace.getChildFile (".tools")
-            .getChildFile ("python311").getChildFile ("python.exe");
-        if (environmentPython.existsAsFile())
-            python = environmentPython.getFullPathName();
-        else
-            python = portablePython.existsAsFile() ? portablePython.getFullPathName() : "python";
+        const auto repository = juce::File (script).getParentDirectory().getParentDirectory();
+#if JUCE_WINDOWS
+        const auto environment = repository.getChildFile (".venv/Scripts/python.exe");
+        const auto portable = repository.getSiblingFile (".tools").getChildFile ("python311/python.exe");
+        python = environment.existsAsFile() ? environment.getFullPathName()
+               : portable.existsAsFile() ? portable.getFullPathName() : "python";
+#else
+        const auto environment = repository.getChildFile (".venv/bin/python");
+        python = environment.existsAsFile() ? environment.getFullPathName() : "python3";
+#endif
     }
-    return quoteArgument (python) + " -u " + quoteArgument (script);
+    return { python, "-u", script };
 #else
     return {};
 #endif
@@ -273,16 +358,55 @@ void AnalysisWorkerClient::parseEventLine (const juce::String& line)
 
 void AnalysisWorkerClient::run()
 {
-#if JUCE_WINDOWS
-    HANDLE stdoutRead = nullptr, stdoutWrite = nullptr;
-    HANDLE stdinRead = nullptr, stdinWrite = nullptr;
     bool terminalEventSeen = false;
     juce::String diagnostic;
+    juce::int64 exitCode = 1;
 
     auto fail = [this] (const juce::String& message)
     {
         enqueue ({ QueuedEvent::Type::error, 0.0, message, {} });
     };
+
+    std::string pending;
+    auto receive = [&] (const char* data, const std::size_t size)
+    {
+        pending.append (data, size);
+        std::size_t newline = 0;
+        while ((newline = pending.find ('\n')) != std::string::npos)
+        {
+            const auto rawLine = pending.substr (0, newline);
+            pending.erase (0, newline + 1);
+            const auto line = juce::String::fromUTF8 (rawLine.data(), static_cast<int> (rawLine.size())).trim();
+            if (line.isEmpty())
+                continue;
+
+            const auto parsed = juce::JSON::parse (line);
+            if (auto* event = parsed.getDynamicObject())
+            {
+                const auto eventType = event->getProperty ("type").toString();
+                terminalEventSeen = terminalEventSeen || eventType == "complete" || eventType == "error";
+                parseEventLine (line);
+            }
+            else
+            {
+                diagnostic = line.substring (0, 600);
+            }
+        }
+    };
+
+    const auto command = resolveCommand();
+    if (command.isEmpty())
+    {
+        running.store (false);
+        fail ("The TrackLens worker is not installed. Reinstall TrackLens.");
+        return;
+    }
+    const auto requestString = createRequestLine();
+    std::array<char, 4096> buffer {};
+
+#if JUCE_WINDOWS
+    HANDLE stdoutRead = nullptr, stdoutWrite = nullptr;
+    HANDLE stdinRead = nullptr, stdinWrite = nullptr;
 
     if (! CreatePipe (&stdoutRead, &stdoutWrite, nullptr, 0)
         || ! SetHandleInformation (stdoutWrite, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT)
@@ -298,18 +422,21 @@ void AnalysisWorkerClient::run()
         return;
     }
 
+    juce::StringArray quotedCommand;
+    for (const auto& argument : command)
+        quotedCommand.add (quoteArgument (argument));
+
     HANDLE job = nullptr, process = nullptr;
-    const auto command = resolveCommandLine();
-    const auto created = command.isNotEmpty() && launchWorker (command, stdinRead, stdoutWrite, job, process);
+    const auto created = launchWorker (quotedCommand.joinIntoString (" "), stdinRead, stdoutWrite, job, process);
     CloseHandle (stdoutWrite);
     CloseHandle (stdinRead);
+
     if (! created)
     {
         CloseHandle (stdoutRead);
         CloseHandle (stdinWrite);
         running.store (false);
-        fail (command.isEmpty() ? "The TrackLens worker is not installed. Reinstall TrackLens."
-                                : "Could not start the TrackLens worker. Reinstall TrackLens.");
+        fail ("Could not start the TrackLens worker. Reinstall TrackLens.");
         return;
     }
 
@@ -320,52 +447,92 @@ void AnalysisWorkerClient::run()
             TerminateJobObject (job, 2);
     }
 
-    const auto requestString = createRequestLine();
-    const auto* request = requestString.toRawUTF8();
-    const auto requestBytes = static_cast<DWORD> (std::strlen (request));
+    const auto requestBytes = static_cast<DWORD> (requestString.getNumBytesAsUTF8());
     DWORD written = 0;
-    if (! WriteFile (stdinWrite, request, requestBytes, &written, nullptr) || written != requestBytes)
+    if (! WriteFile (stdinWrite, requestString.toRawUTF8(), requestBytes, &written, nullptr) || written != requestBytes)
         diagnostic = "Could not send the request to the analysis worker.";
     CloseHandle (stdinWrite);
 
-    std::string pending;
-    std::array<char, 4096> buffer {};
     DWORD bytesRead = 0;
     while (ReadFile (stdoutRead, buffer.data(), static_cast<DWORD> (buffer.size()), &bytesRead, nullptr) && bytesRead > 0)
-    {
-        pending.append (buffer.data(), bytesRead);
-        std::size_t newline = 0;
-        while ((newline = pending.find ('\n')) != std::string::npos)
-        {
-            auto rawLine = pending.substr (0, newline);
-            pending.erase (0, newline + 1);
-            const auto line = juce::String::fromUTF8 (rawLine.data(), static_cast<int> (rawLine.size())).trim();
-            if (line.isEmpty())
-                continue;
-            const auto parsed = juce::JSON::parse (line);
-            if (auto* event = parsed.getDynamicObject())
-            {
-                const auto eventType = event->getProperty ("type").toString();
-                terminalEventSeen = terminalEventSeen || eventType == "complete" || eventType == "error";
-                parseEventLine (line);
-            }
-            else
-            {
-                diagnostic = line.substring (0, 600);
-            }
-        }
-    }
+        receive (buffer.data(), bytesRead);
 
     CloseHandle (stdoutRead);
     WaitForSingleObject (process, 5000);
-    DWORD exitCode = 1;
-    GetExitCodeProcess (process, &exitCode);
+    DWORD processExitCode = 1;
+    GetExitCodeProcess (process, &processExitCode);
+    exitCode = processExitCode;
     {
         const juce::ScopedLock lock (stateLock);
         workerJob = nullptr;
     }
     CloseHandle (job);
     CloseHandle (process);
+#elif JUCE_MAC
+    int input[] { -1, -1 }, output[] { -1, -1 };
+    if (! openPipe (input) || ! openPipe (output))
+    {
+        closeEnds ({ input[0], input[1], output[0], output[1] });
+        running.store (false);
+        fail ("Could not create pipes for the analysis worker.");
+        return;
+    }
+
+    pid_t pid = 0;
+    const auto created = spawnWorker (command, input[0], output[1], pid);
+    closeEnds ({ input[0], output[1] });
+
+    if (! created)
+    {
+        closeEnds ({ input[1], output[0] });
+        running.store (false);
+        fail ("Could not start the TrackLens worker. Reinstall TrackLens.");
+        return;
+    }
+
+    {
+        const juce::ScopedLock lock (stateLock);
+        workerPid = pid;
+        if (cancelled.load())
+            kill (-pid, SIGKILL);
+    }
+
+    const auto* unsent = requestString.toRawUTF8();
+    auto unsentBytes = requestString.getNumBytesAsUTF8();
+    while (unsentBytes > 0)
+    {
+        const auto written = write (input[1], unsent, unsentBytes);
+        if (written < 0 && errno == EINTR)
+            continue;
+        if (written <= 0)
+        {
+            diagnostic = "Could not send the request to the analysis worker.";
+            break;
+        }
+        unsent += written;
+        unsentBytes -= static_cast<std::size_t> (written);
+    }
+    closeEnds ({ input[1] });
+
+    for (;;)
+    {
+        const auto bytesRead = read (output[0], buffer.data(), buffer.size());
+        if (bytesRead > 0)
+            receive (buffer.data(), static_cast<std::size_t> (bytesRead));
+        else if (bytesRead == 0 || errno != EINTR)
+            break;
+    }
+    closeEnds ({ output[0] });
+
+    // Once reaped, the id may belong to something else, so Cancel must not see it any more.
+    {
+        const juce::ScopedLock lock (stateLock);
+        workerPid = 0;
+    }
+    exitCode = reapWorker (pid);
+#else
+    #error The worker launcher supports Windows and macOS only.
+#endif
 
     if (cancelled.load())
     {
@@ -379,9 +546,7 @@ void AnalysisWorkerClient::run()
             message += " " + diagnostic;
         fail (message);
     }
-#else
-    enqueue ({ QueuedEvent::Type::error, 0.0, "The TrackLens worker launcher currently supports Windows only.", {} });
-#endif
+
     running.store (false);
 }
 }

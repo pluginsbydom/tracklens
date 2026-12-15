@@ -8,18 +8,28 @@
 int testSafePaths()
 {
     using namespace tracklens;
-    const juce::File root ("C:\\cache");
+#if JUCE_WINDOWS
+    const juce::String drive = "C:\\";
+#else
+    const juce::String drive = "/";
+#endif
+    const juce::File root (drive + "cache");
     for (const auto* path : { "\\\\server\\share\\analysis.json", "//server/share/analysis.json", "\\/server\\share\\analysis.json",
                               " \\\\server\\share\\analysis.json", "\\\\?\\UNC\\server\\share\\analysis.json", "analysis.json", "" })
     {
         REQUIRE (localFileFromProject (path) == juce::File());
         REQUIRE (cachedManifestFromProject (path, root) == juce::File());
     }
-    REQUIRE (localFileFromProject ("D:\\Music\\song.wav") == juce::File ("D:\\Music\\song.wav"));
-    REQUIRE (cachedManifestFromProject ("C:\\cache\\abc\\analysis.json", root) == juce::File ("C:\\cache\\abc\\analysis.json"));
-    REQUIRE (cachedManifestFromProject ("C:\\cache\\..\\other\\analysis.json", root) == juce::File());
-    REQUIRE (cachedManifestFromProject ("C:\\other\\analysis.json", root) == juce::File());
-    REQUIRE (cachedManifestFromProject ("C:\\cache\\abc\\other.json", root) == juce::File());
+#if ! JUCE_WINDOWS
+    for (const auto* path : { "/net/server/share/analysis.json", "/cache/../net/server/analysis.json", "/Network/Servers/server/analysis.json",
+                              "~/analysis.json", "C:\\cache\\abc\\analysis.json" })
+        REQUIRE (localFileFromProject (path) == juce::File());
+#endif
+    REQUIRE (localFileFromProject (drive + "Music/song.wav") == juce::File (drive + "Music").getChildFile ("song.wav"));
+    REQUIRE (cachedManifestFromProject (drive + "cache/abc/analysis.json", root) == root.getChildFile ("abc").getChildFile ("analysis.json"));
+    REQUIRE (cachedManifestFromProject (drive + "cache/../other/analysis.json", root) == juce::File());
+    REQUIRE (cachedManifestFromProject (drive + "other/analysis.json", root) == juce::File());
+    REQUIRE (cachedManifestFromProject (drive + "cache/abc/other.json", root) == juce::File());
     return 0;
 }
 

@@ -1,5 +1,9 @@
 cmake_minimum_required(VERSION 3.24)
 
+# The worker's libraries (PyTorch, llvmlite) come for Apple Silicon only. Ignored on Windows.
+set(CMAKE_OSX_ARCHITECTURES arm64 CACHE STRING "")
+set(CMAKE_OSX_DEPLOYMENT_TARGET 14.0 CACHE STRING "")
+
 project(TrackLens VERSION 0.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
@@ -65,6 +69,7 @@ target_sources(TrackLens PRIVATE
     src/PluginEditor.h
     src/PluginProcessor.cpp
     src/PluginProcessor.h
+    src/AppPaths.h
     src/SafePaths.h
     src/PreviewPlayer.cpp
     src/PreviewPlayer.h
@@ -137,10 +142,28 @@ if(TRACKLENS_BUILD_TESTS)
     target_compile_definitions(TrackLensUiSnapshot PRIVATE JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0)
     juce_generate_juce_header(TrackLensUiSnapshot)
 
-    if(WIN32)
+    if(WIN32 OR APPLE)
         add_executable(TrackLensVstSmoke tests/VstBundleSmoke.cpp)
         add_dependencies(TrackLensVstSmoke TrackLens_VST3)
         add_test(NAME TrackLensVstBundleLoads
                  COMMAND TrackLensVstSmoke "$<TARGET_FILE:TrackLens_VST3>")
+    endif()
+
+    if(APPLE)
+        juce_add_console_app(TrackLensWorkerTests PRODUCT_NAME "TrackLensWorkerTests")
+        target_sources(TrackLensWorkerTests PRIVATE
+            tests/WorkerClientTests.cpp
+            src/AppPaths.h
+            src/AnalysisWorkerClient.cpp
+            src/AnalysisWorkerClient.h
+            src/AnalysisTypes.cpp
+            src/AnalysisTypes.h
+        )
+        target_link_libraries(TrackLensWorkerTests PRIVATE juce::juce_audio_formats juce::juce_core juce::juce_events)
+        target_compile_definitions(TrackLensWorkerTests PRIVATE
+            JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0 JUCE_MODAL_LOOPS_PERMITTED=1
+            TRACKLENS_DEV_WORKER=1 TRACKLENS_WORKER_SCRIPT="")
+        juce_generate_juce_header(TrackLensWorkerTests)
+        add_test(NAME TrackLensWorkerTests COMMAND TrackLensWorkerTests)
     endif()
 endif()

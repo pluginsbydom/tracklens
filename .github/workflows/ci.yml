@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test:
+  test-windows:
     # Visual Studio 2022; newer images have moved on.
     runs-on: windows-2022
     timeout-minutes: 45
@@ -36,3 +36,23 @@ jobs:
         run: ./scripts/build.ps1
       - name: Test
         run: ./scripts/test.ps1
+
+  test-macos:
+    # Apple Silicon.
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - name: Set up the worker
+        run: |
+          uv venv --seed --managed-python --python 3.11 .venv
+          ./scripts/bootstrap-worker.sh
+      - name: Build
+        run: ./scripts/build.sh
+      - name: Test
+        run: ./scripts/test.sh
