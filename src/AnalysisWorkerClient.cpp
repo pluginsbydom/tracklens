@@ -13,6 +13,7 @@
  #include <cerrno>
  #include <crt_externs.h>
  #include <fcntl.h>
+ #include <poll.h>
  #include <signal.h>
  #include <spawn.h>
  #include <sys/wait.h>
@@ -514,8 +515,29 @@ void AnalysisWorkerClient::run()
     }
     closeEnds ({ input[1] });
 
+    // Waiting for the pipe to close is not enough on its own: Cancel can miss a process that the worker
+    // started at that very moment, and that process keeps the pipe open. So while a Cancel is pending,
+    // the whole group is ended again every tenth of a second.
     for (;;)
     {
+        pollfd watched { output[0], POLLIN, 0 };
+        const auto ready = poll (&watched, 1, 100);
+        if (ready < 0)
+        {
+            if (errno == EINTR)
+                continue;
+            break;
+        }
+        if (ready == 0)
+        {
+            if (cancelled.load())
+            {
+                const juce::ScopedLock lock (stateLock);
+                if (workerPid != 0)
+                    kill (-workerPid, SIGKILL);
+            }
+            continue;
+        }
         const auto bytesRead = read (output[0], buffer.data(), buffer.size());
         if (bytesRead > 0)
             receive (buffer.data(), static_cast<std::size_t> (bytesRead));
