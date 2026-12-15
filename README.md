@@ -14,12 +14,12 @@ The installer is not code-signed, so Windows may warn about an unknown publisher
 2. Review BPM, scale, confidence, and the chord timeline.
 3. Preview the source and click the timeline to seek.
 4. Choose detected, half-time, or double-time BPM.
-5. Export root-position chord MIDI for FL Studio.
+5. Export root-position chord MIDI for your DAW.
 6. Click **Find main chords** to re-analyze the source and show a compact main-chord summary above the timeline (for example, **Am F C G**).
 
 The main-chord pass uses stronger smoothing to reduce fleeting chord changes, then searches for recurring sequences with similar timing. It returns one estimated progression of 2–8 chord positions (often 3–6), preserving repeated chord positions within a phrase. This is a chorus candidate based on harmonic repetition, not a guaranteed chorus detector: a repeated verse or backing loop can also be selected. If no reliable repeated progression is found, it lists up to eight dominant chords by prominence, drawn as separate blocks rather than joined ones; silence or weak harmony produces an unavailable result. The full timeline and MIDI export still cover the whole song. Main-chord results are cached separately and restored with the project. Cancelling or failing a re-analysis keeps the previous result visible.
 
-Very short, silent, or weakly rhythmic material may report unavailable BPM or harmony instead of guessing. Preview transport is independent from the FL Studio timeline, and v1 assumes a single global tempo and 4/4 for MIDI export.
+Very short, silent, or weakly rhythmic material may report unavailable BPM or harmony instead of guessing. Preview transport is independent from the DAW timeline, and v1 assumes a single global tempo and 4/4 for MIDI export.
 
 ## Set up and build
 
