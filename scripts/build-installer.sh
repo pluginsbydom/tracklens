@@ -36,8 +36,12 @@ make_package() {
     local settings="$stage/$part.plist"
     pkgbuild --analyze --root "$stage/$part" "$settings"
     # Otherwise the installer replaces a copy it finds elsewhere, such as in a build folder.
+    # pkgbuild leaves these keys out for some bundles, and PlistBuddy sets only keys that exist.
     if /usr/libexec/PlistBuddy -c "Print :0" "$settings" >/dev/null 2>&1; then
-        /usr/libexec/PlistBuddy -c "Set :0:BundleIsRelocatable false" -c "Set :0:BundleIsVersionChecked false" "$settings"
+        for key in BundleIsRelocatable BundleIsVersionChecked; do
+            /usr/libexec/PlistBuddy -c "Delete :0:$key" "$settings" >/dev/null 2>&1 || true
+            /usr/libexec/PlistBuddy -c "Add :0:$key bool false" "$settings"
+        done
     fi
     pkgbuild --root "$stage/$part" --component-plist "$settings" --install-location "$destination" \
         --identifier "com.pluginsbydom.tracklens.$part" --version "$version" "$@" "$stage/$part.pkg"
